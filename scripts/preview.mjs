@@ -23,7 +23,14 @@ const MIME_TYPES = {
 const server = http.createServer(async (req, res) => {
   try {
     const reqUrl = new URL(req.url || "/", `http://${HOST}:${PORT}`);
-    const pathname = decodeURIComponent(reqUrl.pathname);
+    let pathname;
+    try {
+      pathname = decodeURIComponent(reqUrl.pathname);
+    } catch {
+      res.writeHead(400, { "Content-Type": "text/plain; charset=utf-8" });
+      res.end("Bad request");
+      return;
+    }
     const relativePath = pathname === "/" ? "index.html" : pathname.replace(/^\/+/, "");
     const resolved = path.resolve(DIST_DIR, relativePath);
 

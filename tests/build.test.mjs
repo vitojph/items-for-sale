@@ -11,6 +11,7 @@ import {
   orderPhotos,
   parseDescription,
   renderHtml,
+  sanitizePublicSite,
   selectCoverPhoto,
 } from "../scripts/build.mjs";
 
@@ -32,7 +33,6 @@ async function collectFiles(dir) {
   return out;
 }
 
-// Intent (ITFS-4): existing one-line description.md files work unchanged without frontmatter.
 test("parseDescription handles plain one-line description.md without frontmatter", () => {
   const parsed = parseDescription(
     "IKEA bed frame (KLEPPSTAD) + spring mattress (HAUGESUND), Full/Double\n",
@@ -52,7 +52,6 @@ test("parseDescription handles plain one-line description.md without frontmatter
   assert.equal(formatSlugTitle("queen-bed"), "Queen bed");
 });
 
-// Intent (ITFS-4): optional YAML frontmatter supports title, price, status, cover, order, and link.
 test("parseDescription parses optional YAML frontmatter fields", () => {
   const raw = [
     "---",
@@ -76,7 +75,6 @@ test("parseDescription parses optional YAML frontmatter fields", () => {
   assert.equal(parsed.description, "Gray-turquoise chaise sofa in great condition.");
 });
 
-// Intent (ITFS-4): default cover selection skips detail* close-up filenames so full room photos lead.
 test("selectCoverPhoto skips detail* close-ups unless explicitly overridden", () => {
   const sofaFiles = [
     "detail1.png",
@@ -94,10 +92,24 @@ test("selectCoverPhoto skips detail* close-ups unless explicitly overridden", ()
   assert.equal(ordered.length, 5);
 });
 
-// Intent (ITFS-4): sold items render a muted Sold badge with no top category bar, and missing prices omit the price pill.
-test("renderHtml renders Sold badge when status is sold and omits price pill when price is missing", async () => {
+test("renderHtml renders Sold badge, preserves dollar patterns and literal tokens, and sanitizes public site config", async () => {
   const template = await fs.readFile(path.join(ROOT_DIR, "src", "template.html"), "utf8");
-  const site = JSON.parse(await fs.readFile(path.join(ROOT_DIR, "site.json"), "utf8"));
+  const site = {
+    title: "Items for sale",
+    intro: "Moving sale",
+    pickupNote: "",
+    contact: { mode: "no-public-contact", email: "private@example.com" },
+    spreadsheet: {
+      label: "More items",
+      linkText: "Open Sheet",
+      url: "javascript:alert(1)",
+    },
+  };
+
+  const sanitized = sanitizePublicSite(site);
+  assert.deepEqual(sanitized.contact, { mode: "no-public-contact" });
+  assert.equal(sanitized.spreadsheet, null);
+
   const html = renderHtml(template, {
     site,
     items: [
@@ -109,20 +121,8 @@ test("renderHtml renders Sold badge when status is sold and omits price pill whe
         cover: null,
         order: 1,
         link: null,
-        description: "Electric standing desk",
-        photos: [
-          {
-            sourceFile: "desk.jpg",
-            thumbWebp: "./images/desk/photo-01-800.webp",
-            thumbJpeg: "./images/desk/photo-01-800.jpg",
-            thumbWidth: 800,
-            thumbHeight: 600,
-            fullWebp: "./images/desk/photo-01-1600.webp",
-            fullJpeg: "./images/desk/photo-01-1600.jpg",
-            fullWidth: 1600,
-            fullHeight: 1200,
-          },
-        ],
+        description: "Price was $$100, $& $' $` and literal {{TITLE}} token",
+        photos: [],
       },
     ],
   });
@@ -131,9 +131,63 @@ test("renderHtml renders Sold badge when status is sold and omits price pill whe
   assert.match(html, /class="badge badge-sold">Sold</);
   assert.doesNotMatch(html, /badge-price/);
   assert.doesNotMatch(html, /mailto:/);
+  assert.doesNotMatch(html, /private@example\.com/);
+  assert.doesNotMatch(html, /javascript:alert/);
+  assert.ok(html.includes("View details"));
+  assert.doesNotMatch(html, /View photos/);
+  assert.ok(html.includes("Price was $$100, $&amp; $&#39; $` and literal {{TITLE}} token"));
+
+  const jsonMatch = html.match(/<script id="catalog-data" type="application\/json">([\s\S]*?)<\/script>/);
+  assert.ok(jsonMatch);
+  const embedded = JSON.parse(jsonMatch[1]);
+  assert.equal(embedded.items[0].description, "Price was $$100, $& $' $` and literal {{TITLE}} token");
+  assert.deepEqual(embedded.site.contact, { mode: "no-public-contact" });
+  assert.equal(embedded.site.spreadsheet, null);
 });
 
-// Intent (ITFS-4 criteria 1 & 2): build emits 3 items and 11 photos into dist/, strips EXIF/GPS and Motion Photo MP4 trailers, keeps WebP under 3 MB, uses relative paths, and links to the Google Sheet.
+test("buildSite auto-orients EXIF-rotated photos into upright dimensions and URL-encodes slugs", async () => {
+  const tempRoot = await fs.mkdtemp(path.join(os.tmpdir(), "itfs-orient-"));
+  try {
+    const itemsDir = path.join(tempRoot, "items");
+    const slugDir = path.join(itemsDir, "my desk");
+    const distDir = path.join(tempRoot, "dist");
+    await fs.mkdir(slugDir, { recursive: true });
+    await fs.writeFile(path.join(slugDir, "description.md"), "Sideways desk photo\n", "utf8");
+
+    // Raw 1200x600 JPEG tagged with EXIF orientation 6 (90 deg CW); upright pixels must be 600x1200.
+    await sharp({
+      create: { width: 1200, height: 600, channels: 3, background: { r: 80, g: 120, b: 160 } },
+    })
+      .jpeg({ quality: 85 })
+      .withMetadata({ orientation: 6 })
+      .toFile(path.join(slugDir, "rotated.jpg"));
+
+    const { items } = await buildSite({
+      rootDir: ROOT_DIR,
+      itemsDir,
+      distDir,
+    });
+
+    assert.equal(items.length, 1);
+    const photo = items[0].photos[0];
+    assert.equal(photo.thumbWebp, "./images/my%20desk/photo-01-800.webp");
+    assert.equal(photo.fullWebp, "./images/my%20desk/photo-01-1600.webp");
+    assert.equal(photo.thumbWidth, 400);
+    assert.equal(photo.thumbHeight, 800);
+    assert.equal(photo.fullWidth, 600);
+    assert.equal(photo.fullHeight, 1200);
+
+    const outMeta = await sharp(path.join(distDir, "images", "my desk", "photo-01-1600.webp")).metadata();
+    assert.equal(outMeta.width, 600);
+    assert.equal(outMeta.height, 1200);
+    assert.equal(outMeta.exif, undefined);
+    assert.equal(outMeta.xmp, undefined);
+    assert.equal(outMeta.iptc, undefined);
+  } finally {
+    await fs.rm(tempRoot, { recursive: true, force: true });
+  }
+});
+
 test("buildSite builds all 3 repository items, strips EXIF/GPS and Motion Photo MP4, and emits relative links", async () => {
   const tempDist = await fs.mkdtemp(path.join(os.tmpdir(), "itfs-dist-"));
   try {
@@ -157,7 +211,6 @@ test("buildSite builds all 3 repository items, strips EXIF/GPS and Motion Photo 
     );
 
     const imageFiles = await collectFiles(path.join(tempDist, "images"));
-    // 11 source photos * 4 variants (800/1600 x WebP/JPEG) = 44 files
     assert.equal(imageFiles.length, 44);
 
     let totalWebpBytes = 0;
@@ -166,10 +219,8 @@ test("buildSite builds all 3 repository items, strips EXIF/GPS and Motion Photo 
       const meta = await sharp(buf).metadata();
 
       assert.equal(meta.exif, undefined, `Expected 0 EXIF metadata in ${path.basename(filePath)}`);
-      assert.ok(
-        meta.orientation === undefined || meta.orientation === 1,
-        `Expected upright orientation in ${path.basename(filePath)}, got ${meta.orientation}`
-      );
+      assert.equal(meta.xmp, undefined, `Expected 0 XMP metadata in ${path.basename(filePath)}`);
+      assert.equal(meta.iptc, undefined, `Expected 0 IPTC metadata in ${path.basename(filePath)}`);
       assert.equal(
         buf.indexOf(Buffer.from("ftypmp42")),
         -1,

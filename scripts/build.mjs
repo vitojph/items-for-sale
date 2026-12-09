@@ -130,10 +130,39 @@ function renderCardBadges(item) {
   return parts.length ? `<div class="card-badges">${parts.join("")}</div>` : "";
 }
 
+export function sanitizePublicSite(site) {
+  const contactMode =
+    site && site.contact && site.contact.mode === "email-contact" && site.contact.email
+      ? "email-contact"
+      : "no-public-contact";
+  const contact =
+    contactMode === "email-contact"
+      ? { mode: "email-contact", email: String(site.contact.email).trim() }
+      : { mode: "no-public-contact" };
+
+  const spreadsheetUrl = safeHttpUrl(site && site.spreadsheet && site.spreadsheet.url);
+  const spreadsheet = spreadsheetUrl
+    ? {
+        label: (site.spreadsheet && site.spreadsheet.label) || "More items on Facebook Marketplace",
+        linkText: (site.spreadsheet && site.spreadsheet.linkText) || "Open Google Sheet",
+        url: spreadsheetUrl,
+      }
+    : null;
+
+  return {
+    title: (site && site.title) || "Items for sale",
+    intro: (site && site.intro) || "",
+    pickupNote: (site && site.pickupNote) || "",
+    contact,
+    spreadsheet,
+  };
+}
+
 function renderCard(item, index, contact) {
   const cover = item.photos[0];
   const loadingAttr = index < 3 ? "eager" : "lazy";
   const photoCountLabel = item.photos.length === 1 ? "1 photo" : `${item.photos.length} photos`;
+  const primaryActionLabel = item.photos.length > 0 ? "View photos" : "View details";
   const emailAction =
     contact && contact.mode === "email-contact" && contact.email
       ? `<a class="btn btn-secondary" href="mailto:${escapeHtml(contact.email)}?subject=${encodeURIComponent(
@@ -162,7 +191,7 @@ function renderCard(item, index, contact) {
         </div>
         <p class="card-description">${escapeHtml(item.description)}</p>
         <div class="card-actions">
-          <button type="button" class="btn btn-primary" data-open-item="${escapeHtml(item.slug)}">View photos</button>
+          <button type="button" class="btn btn-primary" data-open-item="${escapeHtml(item.slug)}">${primaryActionLabel}</button>
           <button type="button" class="btn btn-secondary" data-copy-slug="${escapeHtml(item.slug)}">Copy link</button>
           ${emailAction}
         </div>
@@ -171,30 +200,36 @@ function renderCard(item, index, contact) {
 }
 
 export function renderHtml(template, { site, items }) {
-  const pickupNote = site.pickupNote
-    ? `<p class="pickup-note">${escapeHtml(site.pickupNote)}</p>`
+  const publicSite = sanitizePublicSite(site);
+  const pickupNote = publicSite.pickupNote
+    ? `<p class="pickup-note">${escapeHtml(publicSite.pickupNote)}</p>`
     : "";
 
-  const cardsHtml = items.map((item, idx) => renderCard(item, idx, site.contact)).join("\n      ");
+  const cardsHtml = items.map((item, idx) => renderCard(item, idx, publicSite.contact)).join("\n      ");
 
   const spreadsheetSection =
-    site.spreadsheet && site.spreadsheet.url
+    publicSite.spreadsheet && publicSite.spreadsheet.url
       ? `<section class="sheet-banner" aria-label="Additional items spreadsheet">
-      <p class="sheet-banner-text">${escapeHtml(site.spreadsheet.label || "More items on Facebook Marketplace")}</p>
-      <a class="btn btn-primary" href="${escapeHtml(site.spreadsheet.url)}" target="_blank" rel="noopener noreferrer">${escapeHtml(site.spreadsheet.linkText || "Open Google Sheet")}</a>
+      <p class="sheet-banner-text">${escapeHtml(publicSite.spreadsheet.label)}</p>
+      <a class="btn btn-primary" href="${escapeHtml(publicSite.spreadsheet.url)}" target="_blank" rel="noopener noreferrer">${escapeHtml(publicSite.spreadsheet.linkText)}</a>
     </section>`
       : "";
 
-  const catalogPayload = JSON.stringify({ site, items }).replace(/</g, "\\u003c");
+  const catalogPayload = JSON.stringify({ site: publicSite, items }).replace(/</g, "\\u003c");
+  const replacements = {
+    "{{TITLE}}": escapeHtml(publicSite.title),
+    "{{META_DESCRIPTION}}": escapeHtml(publicSite.intro || publicSite.title),
+    "{{INTRO}}": escapeHtml(publicSite.intro),
+    "{{PICKUP_NOTE}}": pickupNote,
+    "{{CARDS}}": cardsHtml,
+    "{{SPREADSHEET_SECTION}}": spreadsheetSection,
+    "{{CATALOG_JSON}}": catalogPayload,
+  };
 
-  return template
-    .replaceAll("{{TITLE}}", escapeHtml(site.title || "Items for sale"))
-    .replaceAll("{{META_DESCRIPTION}}", escapeHtml(site.intro || "Items for sale"))
-    .replaceAll("{{INTRO}}", escapeHtml(site.intro || ""))
-    .replaceAll("{{PICKUP_NOTE}}", pickupNote)
-    .replaceAll("{{CARDS}}", cardsHtml)
-    .replaceAll("{{SPREADSHEET_SECTION}}", spreadsheetSection)
-    .replaceAll("{{CATALOG_JSON}}", catalogPayload);
+  return template.replace(
+    /\{\{(TITLE|META_DESCRIPTION|INTRO|PICKUP_NOTE|CARDS|SPREADSHEET_SECTION|CATALOG_JSON)\}\}/g,
+    (token) => replacements[token]
+  );
 }
 
 async function processPhoto(inputPath, outDir, slug, index) {
@@ -220,14 +255,15 @@ async function processPhoto(inputPath, outDir, slug, index) {
   const fullWebpInfo = await fullPipeline.clone().webp({ quality: 76 }).toFile(path.join(outDir, fullWebpName));
   await fullPipeline.clone().jpeg({ quality: 82, mozjpeg: true }).toFile(path.join(outDir, fullJpegName));
 
+  const encodedSlug = encodeURIComponent(slug);
   return {
     sourceFile: path.basename(inputPath),
-    thumbWebp: `./images/${slug}/${thumbWebpName}`,
-    thumbJpeg: `./images/${slug}/${thumbJpegName}`,
+    thumbWebp: `./images/${encodedSlug}/${thumbWebpName}`,
+    thumbJpeg: `./images/${encodedSlug}/${thumbJpegName}`,
     thumbWidth: thumbWebpInfo.width,
     thumbHeight: thumbWebpInfo.height,
-    fullWebp: `./images/${slug}/${fullWebpName}`,
-    fullJpeg: `./images/${slug}/${fullJpegName}`,
+    fullWebp: `./images/${encodedSlug}/${fullWebpName}`,
+    fullJpeg: `./images/${encodedSlug}/${fullJpegName}`,
     fullWidth: fullWebpInfo.width,
     fullHeight: fullWebpInfo.height,
   };
@@ -293,17 +329,18 @@ export async function buildSite({
     return a.slug.localeCompare(b.slug, undefined, { numeric: true, sensitivity: "base" });
   });
 
-  const html = renderHtml(template, { site, items });
+  const publicSite = sanitizePublicSite(site);
+  const html = renderHtml(template, { site: publicSite, items });
 
   await Promise.all([
     fs.writeFile(path.join(distDir, "index.html"), html, "utf8"),
     fs.copyFile(path.join(srcDir, "styles.css"), path.join(distDir, "styles.css")),
     fs.copyFile(path.join(srcDir, "app.js"), path.join(distDir, "app.js")),
-    fs.writeFile(path.join(distDir, "data", "catalog.json"), JSON.stringify({ site, items }, null, 2), "utf8"),
+    fs.writeFile(path.join(distDir, "data", "catalog.json"), JSON.stringify({ site: publicSite, items }, null, 2), "utf8"),
     fs.writeFile(path.join(distDir, ".nojekyll"), "", "utf8"),
   ]);
 
-  return { site, items, distDir };
+  return { site: publicSite, items, distDir };
 }
 
 const isMain = process.argv[1] && import.meta.url === pathToFileURL(path.resolve(process.argv[1])).href;

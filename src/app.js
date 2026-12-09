@@ -86,7 +86,19 @@
   }
 
   function renderPhoto() {
-    if (!activeItem || !activeItem.photos.length) return;
+    if (!activeItem || !activeItem.photos.length) {
+      lbCounter.textContent = "";
+      lbSourceWebp.srcset = "";
+      lbImg.removeAttribute("src");
+      lbImg.alt = "";
+      lbPrev.disabled = true;
+      lbNext.disabled = true;
+      lbStage.hidden = true;
+      lbThumbs.hidden = true;
+      return;
+    }
+    lbStage.hidden = false;
+    lbThumbs.hidden = false;
     const total = activeItem.photos.length;
     const photo = activeItem.photos[activePhotoIndex];
 
@@ -139,7 +151,6 @@
       const btn = document.createElement("button");
       btn.type = "button";
       btn.className = "thumb-btn";
-      btn.setAttribute("role", "listitem");
       btn.setAttribute("aria-label", `Show photo ${idx + 1} of ${item.photos.length}`);
       const img = document.createElement("img");
       img.src = photo.thumbWebp;
@@ -158,8 +169,9 @@
     lightbox.hidden = false;
     document.body.classList.add("lightbox-open");
 
-    if (updateHash && window.location.hash !== `#${item.slug}`) {
-      history.replaceState(null, "", `#${encodeURIComponent(item.slug)}`);
+    const encodedHash = `#${encodeURIComponent(item.slug)}`;
+    if (updateHash && window.location.hash !== encodedHash) {
+      history.replaceState(null, "", encodedHash);
     }
 
     lbClose.focus();
@@ -248,7 +260,12 @@
   }, { passive: true });
 
   function syncFromHash() {
-    const slug = decodeURIComponent(window.location.hash.replace(/^#/, ""));
+    let slug = "";
+    try {
+      slug = decodeURIComponent(window.location.hash.replace(/^#/, ""));
+    } catch {
+      return;
+    }
     if (slug && itemsBySlug.has(slug)) {
       openLightbox(slug, { updateHash: false });
     } else if (!slug && !lightbox.hidden) {
