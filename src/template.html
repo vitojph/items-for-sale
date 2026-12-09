@@ -1,0 +1,66 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>{{TITLE}}</title>
+  <meta name="description" content="{{META_DESCRIPTION}}">
+  <link rel="stylesheet" href="./styles.css">
+</head>
+<body>
+  <header class="site-header">
+    <div class="container">
+      <h1 class="site-title">{{TITLE}}</h1>
+      <p class="site-intro">{{INTRO}}</p>
+      {{PICKUP_NOTE}}
+    </div>
+  </header>
+
+  <main class="container site-main">
+    <section class="gallery" aria-label="Items for sale">
+      {{CARDS}}
+    </section>
+
+    {{SPREADSHEET_SECTION}}
+  </main>
+
+  <div class="lightbox" id="lightbox" role="dialog" aria-modal="true" aria-labelledby="lightbox-title" hidden>
+    <div class="lightbox-backdrop" data-close-lightbox></div>
+    <div class="lightbox-panel">
+      <div class="lightbox-topbar">
+        <div class="lightbox-heading">
+          <h2 id="lightbox-title" class="lightbox-title"></h2>
+          <span id="lightbox-counter" class="lightbox-counter"></span>
+        </div>
+        <button type="button" class="icon-btn" id="lightbox-close" aria-label="Close photo viewer">&times;</button>
+      </div>
+
+      <div class="lightbox-stage" id="lightbox-stage">
+        <button type="button" class="nav-btn nav-prev" id="lightbox-prev" aria-label="Previous photo">&#8249;</button>
+        <picture class="lightbox-picture">
+          <source id="lightbox-source-webp" type="image/webp" srcset="">
+          <img id="lightbox-img" src="" alt="" decoding="async">
+        </picture>
+        <button type="button" class="nav-btn nav-next" id="lightbox-next" aria-label="Next photo">&#8250;</button>
+      </div>
+
+      <div class="lightbox-thumbs" id="lightbox-thumbs" role="list" aria-label="Item photos"></div>
+
+      <div class="lightbox-footer">
+        <div class="lightbox-meta">
+          <div class="lightbox-badges" id="lightbox-badges"></div>
+          <p class="lightbox-description" id="lightbox-description"></p>
+        </div>
+        <div class="lightbox-actions" id="lightbox-actions">
+          <a id="lightbox-external-link" class="btn btn-secondary" href="" target="_blank" rel="noopener noreferrer" hidden>View listing</a>
+          <a id="lightbox-contact-link" class="btn btn-secondary" href="" hidden>Email about item</a>
+          <button type="button" class="btn btn-primary" id="lightbox-copy">Copy item link</button>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <script id="catalog-data" type="application/json">{{CATALOG_JSON}}</script>
+  <script src="./app.js" defer></script>
+</body>
+</html>
