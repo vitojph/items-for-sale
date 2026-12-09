@@ -1,0 +1,14 @@
+{
+  "title": "Items for sale",
+  "intro": "Moving sale photos and brief descriptions. Select any item to browse all photos or copy a direct link.",
+  "pickupNote": "",
+  "contact": {
+    "mode": "no-public-contact",
+    "email": ""
+  },
+  "spreadsheet": {
+    "label": "More items on Facebook Marketplace",
+    "linkText": "Open Google Sheet",
+    "url": "https://docs.google.com/spreadsheets/d/1tkMzD-MtxNheBQp0qjcR2JZqo4TYr5Ru2xX1CI90DkM/edit?gid=0#gid=0"
+  }
+}
