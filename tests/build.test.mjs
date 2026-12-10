@@ -92,6 +92,44 @@ test("selectCoverPhoto skips detail* close-ups unless explicitly overridden", ()
   assert.equal(ordered.length, 5);
 });
 
+test("parseDescription and orderPhotos apply explicit YAML photos order and append unlisted files", () => {
+  // Intent: explicit gallery/lightbox photo ordering requested for queen-bed and sofa.
+  const blockYaml = [
+    "---",
+    "photos:",
+    "  - overall.jpg",
+    "  - missing.jpg",
+    "  - closeup.jpg",
+    "---",
+    "Queen bed",
+  ].join("\n");
+  const parsedBlock = parseDescription(blockYaml, "queen-bed");
+  assert.deepEqual(parsedBlock.photoOrder, ["overall.jpg", "missing.jpg", "closeup.jpg"]);
+
+  const inlineYaml = [
+    "---",
+    'photos: ["first.jpg", "second.jpg", "first.jpg"]',
+    "---",
+    "Sofa",
+  ].join("\n");
+  const parsedInline = parseDescription(inlineYaml, "sofa");
+  assert.deepEqual(parsedInline.photoOrder, ["first.jpg", "second.jpg"]);
+
+  const files = ["closeup.jpg", "extra.jpg", "overall.jpg"];
+  const cover = selectCoverPhoto(files, parsedBlock.cover, parsedBlock.photoOrder);
+  assert.equal(cover, "overall.jpg");
+  assert.deepEqual(orderPhotos(files, cover, parsedBlock.photoOrder), [
+    "overall.jpg",
+    "closeup.jpg",
+    "extra.jpg",
+  ]);
+  assert.deepEqual(orderPhotos(files, "closeup.jpg", parsedBlock.photoOrder), [
+    "closeup.jpg",
+    "overall.jpg",
+    "extra.jpg",
+  ]);
+});
+
 test("renderHtml renders Sold badge, preserves dollar patterns and literal tokens, and sanitizes public site config", async () => {
   const template = await fs.readFile(path.join(ROOT_DIR, "src", "template.html"), "utf8");
   const site = {
@@ -200,18 +238,37 @@ test("buildSite builds all 3 repository items, strips EXIF/GPS and Motion Photo 
     );
     assert.deepEqual(
       items.map((item) => item.photos.length),
-      [2, 4, 5]
+      [2, 3, 5]
     );
 
+    // Intent: queen-bed overall view first, duplicate pic #2 removed, frame closeup at the end.
+    const queenBed = items.find((item) => item.slug === "queen-bed");
+    assert.ok(queenBed);
+    assert.deepEqual(
+      queenBed.photos.map((photo) => photo.sourceFile),
+      [
+        "PXL_20261209_141554503.MP.jpg",
+        "PXL_20261209_141645060.MP.jpg",
+        "PXL_20261209_141554501.MP.jpg",
+      ]
+    );
+
+    // Intent: sofa moves pic #5 to the beginning while keeping remaining photos in order.
     const sofa = items.find((item) => item.slug === "sofa");
     assert.ok(sofa);
-    assert.ok(
-      !/^detail/i.test(sofa.photos[0].sourceFile),
-      `Expected sofa cover to skip detail* close-ups, got ${sofa.photos[0].sourceFile}`
+    assert.deepEqual(
+      sofa.photos.map((photo) => photo.sourceFile),
+      [
+        "PXL_20261209_185635806.PORTRAIT.jpg",
+        "PXL_20261207_151005465.MP.jpg",
+        "detail1.png",
+        "detail2.png",
+        "PXL_20261207_151405653.MP.jpg",
+      ]
     );
 
     const imageFiles = await collectFiles(path.join(tempDist, "images"));
-    assert.equal(imageFiles.length, 44);
+    assert.equal(imageFiles.length, 40);
 
     let totalWebpBytes = 0;
     for (const filePath of imageFiles) {
@@ -242,10 +299,17 @@ test("buildSite builds all 3 repository items, strips EXIF/GPS and Motion Photo 
       `Expected combined WebP size under 3 MB, got ${(totalWebpBytes / (1024 * 1024)).toFixed(2)} MB`
     );
 
+    // Intent: site.json intro copy reflects moving giveaway and end-of-December availability.
+    const expectedIntro =
+      "We're moving and we're giving away some of our stuff. Items will be available end of December.";
     const html = await fs.readFile(path.join(tempDist, "index.html"), "utf8");
     assert.ok(html.includes("./styles.css"), "Expected relative stylesheet URL");
     assert.ok(html.includes("./app.js"), "Expected relative script URL");
     assert.ok(html.includes(EXPECTED_SHEET_URL), "Expected Google Sheet link in dist/index.html");
+    assert.ok(
+      html.includes("We&#39;re moving and we&#39;re giving away some of our stuff. Items will be available end of December."),
+      "Expected updated intro copy in dist/index.html"
+    );
     assert.doesNotMatch(html, /href="\/styles\.css"|src="\/app\.js"|src="\/images\//);
     assert.doesNotMatch(html, /export\?format=csv/);
     assert.doesNotMatch(html, /mailto:/);
@@ -253,8 +317,10 @@ test("buildSite builds all 3 repository items, strips EXIF/GPS and Motion Photo 
     const catalogJson = JSON.parse(
       await fs.readFile(path.join(tempDist, "data", "catalog.json"), "utf8")
     );
+    assert.equal(catalogJson.site.intro, expectedIntro);
     assert.equal(catalogJson.items.length, 3);
     for (const item of catalogJson.items) {
+      assert.equal("photoOrder" in item, false);
       for (const photo of item.photos) {
         assert.ok(photo.thumbWebp.startsWith("./images/"));
         assert.ok(photo.thumbJpeg.startsWith("./images/"));

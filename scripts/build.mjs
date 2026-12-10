@@ -35,9 +35,29 @@ function safeHttpUrl(value) {
   }
 }
 
+function parseFrontmatterList(raw) {
+  const trimmed = raw.trim();
+  if (!trimmed) return [];
+  const inner =
+    trimmed.startsWith("[") && trimmed.endsWith("]")
+      ? trimmed.slice(1, -1)
+      : trimmed;
+  const seen = new Set();
+  const items = [];
+  for (const part of inner.split(",")) {
+    const val = unquoteYamlValue(part);
+    if (val && !seen.has(val)) {
+      seen.add(val);
+      items.push(val);
+    }
+  }
+  return items;
+}
+
 export function parseDescription(raw, slug) {
   const normalized = raw.replace(/\r\n/g, "\n");
   const meta = {};
+  let listKey = null;
   let body = normalized;
 
   if (normalized.startsWith("---\n")) {
@@ -49,10 +69,29 @@ export function parseDescription(raw, slug) {
         for (const line of frontmatterBlock.split("\n")) {
           const trimmed = line.trim();
           if (!trimmed || trimmed.startsWith("#")) continue;
+
+          if (listKey && /^-\s+/.test(trimmed)) {
+            const item = unquoteYamlValue(trimmed.slice(1));
+            if (item && !meta[listKey].includes(item)) {
+              meta[listKey].push(item);
+            }
+            continue;
+          }
+
+          listKey = null;
           const colonIdx = trimmed.indexOf(":");
           if (colonIdx === -1) continue;
           const key = trimmed.slice(0, colonIdx).trim().toLowerCase();
-          const val = unquoteYamlValue(trimmed.slice(colonIdx + 1));
+          const rawVal = trimmed.slice(colonIdx + 1);
+          if (key === "photos") {
+            const parsedList = parseFrontmatterList(rawVal);
+            meta.photos = parsedList;
+            if (!rawVal.trim()) {
+              listKey = "photos";
+            }
+            continue;
+          }
+          const val = unquoteYamlValue(rawVal);
           if (val !== "") {
             meta[key] = val;
           }
@@ -79,34 +118,56 @@ export function parseDescription(raw, slug) {
     price: meta.price || null,
     status,
     cover: meta.cover || null,
+    photoOrder: Array.isArray(meta.photos) && meta.photos.length > 0 ? meta.photos : null,
     order,
     link: safeHttpUrl(meta.link),
     description: body.trim(),
   };
 }
 
-export function selectCoverPhoto(filenames, explicitCover = null) {
+function sortNatural(values) {
+  return [...values].sort((a, b) =>
+    a.localeCompare(b, undefined, { numeric: true, sensitivity: "base" })
+  );
+}
+
+export function selectCoverPhoto(filenames, explicitCover = null, preferredOrder = null) {
   if (!Array.isArray(filenames) || filenames.length === 0) {
     return null;
   }
   if (explicitCover && filenames.includes(explicitCover)) {
     return explicitCover;
   }
-  const naturalSorted = [...filenames].sort((a, b) =>
-    a.localeCompare(b, undefined, { numeric: true, sensitivity: "base" })
-  );
+  if (Array.isArray(preferredOrder) && preferredOrder.length > 0) {
+    const firstPreferred = preferredOrder.find((name) => filenames.includes(name));
+    if (firstPreferred) {
+      return firstPreferred;
+    }
+  }
+  const naturalSorted = sortNatural(filenames);
   const nonDetail = naturalSorted.find((name) => !/^detail/i.test(path.basename(name)));
   return nonDetail || naturalSorted[0];
 }
 
-export function orderPhotos(filenames, coverFilename) {
-  const naturalSorted = [...filenames].sort((a, b) =>
-    a.localeCompare(b, undefined, { numeric: true, sensitivity: "base" })
-  );
-  if (!coverFilename || !naturalSorted.includes(coverFilename)) {
-    return naturalSorted;
+export function orderPhotos(filenames, coverFilename, preferredOrder = null) {
+  const naturalSorted = sortNatural(filenames);
+  let ordered = naturalSorted;
+  if (Array.isArray(preferredOrder) && preferredOrder.length > 0) {
+    const available = new Set(naturalSorted);
+    const seen = new Set();
+    const explicit = [];
+    for (const name of preferredOrder) {
+      if (available.has(name) && !seen.has(name)) {
+        seen.add(name);
+        explicit.push(name);
+      }
+    }
+    ordered = [...explicit, ...naturalSorted.filter((name) => !seen.has(name))];
   }
-  return [coverFilename, ...naturalSorted.filter((name) => name !== coverFilename)];
+  if (!coverFilename || !ordered.includes(coverFilename) || ordered[0] === coverFilename) {
+    return ordered;
+  }
+  return [coverFilename, ...ordered.filter((name) => name !== coverFilename)];
 }
 
 export function escapeHtml(str) {
@@ -299,12 +360,12 @@ export async function buildSite({
       if (err.code !== "ENOENT") throw err;
     }
 
-    const parsed = parseDescription(rawDescription, slug);
+    const { photoOrder, ...itemMeta } = parseDescription(rawDescription, slug);
     const imageFiles = files.filter((file) =>
       IMAGE_EXTENSIONS.has(path.extname(file).toLowerCase())
     );
-    const coverFile = selectCoverPhoto(imageFiles, parsed.cover);
-    const orderedFiles = orderPhotos(imageFiles, coverFile);
+    const coverFile = selectCoverPhoto(imageFiles, itemMeta.cover, photoOrder);
+    const orderedFiles = orderPhotos(imageFiles, coverFile, photoOrder);
 
     const itemImageOutDir = path.join(distDir, "images", slug);
     await fs.mkdir(itemImageOutDir, { recursive: true });
@@ -316,7 +377,7 @@ export async function buildSite({
     }
 
     items.push({
-      ...parsed,
+      ...itemMeta,
       photos,
     });
   }
