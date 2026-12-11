@@ -226,19 +226,20 @@ test("buildSite auto-orients EXIF-rotated photos into upright dimensions and URL
   }
 });
 
-test("buildSite builds all 3 repository items, strips EXIF/GPS and Motion Photo MP4, and emits relative links", async () => {
+test("buildSite includes the standing desk alongside the beds and sofa, strips image metadata, and emits relative links", async () => {
   const tempDist = await fs.mkdtemp(path.join(os.tmpdir(), "itfs-dist-"));
   try {
     const { items } = await buildSite({ rootDir: ROOT_DIR, distDir: tempDist });
 
-    assert.equal(items.length, 3);
+    const expectedListings = [
+      ["full-bed", 2],
+      ["queen-bed", 3],
+      ["sofa", 5],
+      ["standing-desk", 5],
+    ];
     assert.deepEqual(
-      items.map((item) => item.slug),
-      ["full-bed", "queen-bed", "sofa"]
-    );
-    assert.deepEqual(
-      items.map((item) => item.photos.length),
-      [2, 3, 5]
+      items.map(({ slug, photos }) => [slug, photos.length]),
+      expectedListings
     );
 
     // Intent: queen-bed overall view first, duplicate pic #2 removed, frame closeup at the end.
@@ -268,7 +269,8 @@ test("buildSite builds all 3 repository items, strips EXIF/GPS and Motion Photo 
     );
 
     const imageFiles = await collectFiles(path.join(tempDist, "images"));
-    assert.equal(imageFiles.length, 40);
+    const expectedPhotos = expectedListings.reduce((total, [, count]) => total + count, 0);
+    assert.equal(imageFiles.length, expectedPhotos * 4);
 
     let totalWebpBytes = 0;
     for (const filePath of imageFiles) {
@@ -318,7 +320,7 @@ test("buildSite builds all 3 repository items, strips EXIF/GPS and Motion Photo 
       await fs.readFile(path.join(tempDist, "data", "catalog.json"), "utf8")
     );
     assert.equal(catalogJson.site.intro, expectedIntro);
-    assert.equal(catalogJson.items.length, 3);
+    assert.equal(catalogJson.items.length, expectedListings.length);
     for (const item of catalogJson.items) {
       assert.equal("photoOrder" in item, false);
       for (const photo of item.photos) {
