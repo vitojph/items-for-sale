@@ -226,12 +226,13 @@ test("buildSite auto-orients EXIF-rotated photos into upright dimensions and URL
   }
 });
 
-test("buildSite includes the standing desk alongside the beds and sofa, strips image metadata, and emits relative links", async () => {
+test("buildSite includes the desk and gaming chair alongside existing listings, strips image metadata, and emits relative links", async () => {
   const tempDist = await fs.mkdtemp(path.join(os.tmpdir(), "itfs-dist-"));
   try {
     const { items } = await buildSite({ rootDir: ROOT_DIR, distDir: tempDist });
 
     const expectedListings = [
+      ["desk", 4],
       ["full-bed", 2],
       ["queen-bed", 3],
       ["sofa", 5],
@@ -240,6 +241,25 @@ test("buildSite includes the standing desk alongside the beds and sofa, strips i
     assert.deepEqual(
       items.map(({ slug, photos }) => [slug, photos.length]),
       expectedListings
+    );
+
+    // Intent: include the TROTTEN desk and HUVUDSPELARE gaming chair listing with its four photos in natural order.
+    const desk = items.find((item) => item.slug === "desk");
+    assert.ok(desk);
+    assert.equal(desk.title, "Desk");
+    assert.equal(desk.status, "available");
+    assert.equal(
+      desk.description,
+      "Ikea TROTTEN desk, 47x27 in, beige/white + HUVUDSPELARE gaming chair, black"
+    );
+    assert.deepEqual(
+      desk.photos.map((photo) => photo.sourceFile),
+      [
+        "PXL_20261211_185902412.MP.jpg",
+        "PXL_20261211_185919365.PORTRAIT.jpg",
+        "PXL_20261211_185952849.MP.jpg",
+        "PXL_20261211_190004642.MP.jpg",
+      ]
     );
 
     // Intent: queen-bed overall view first, duplicate pic #2 removed, frame closeup at the end.
@@ -311,6 +331,11 @@ test("buildSite includes the standing desk alongside the beds and sofa, strips i
     assert.ok(
       html.includes("We&#39;re moving and we&#39;re giving away some of our stuff. Items will be available end of December."),
       "Expected updated intro copy in dist/index.html"
+    );
+    assert.ok(html.includes('id="card-desk"'), "Expected Desk card in dist/index.html");
+    assert.ok(
+      html.includes("Ikea TROTTEN desk, 47x27 in, beige/white + HUVUDSPELARE gaming chair, black"),
+      "Expected desk and gaming chair description in dist/index.html"
     );
     assert.doesNotMatch(html, /href="\/styles\.css"|src="\/app\.js"|src="\/images\//);
     assert.doesNotMatch(html, /export\?format=csv/);
