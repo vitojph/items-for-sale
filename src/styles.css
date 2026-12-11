@@ -11,8 +11,8 @@
   --accent-fg: #ffffff;
   --badge-bg: #eef2ff;
   --badge-fg: #1e3a8a;
-  --badge-sold-bg: #e4e4e7;
-  --badge-sold-fg: #3f3f46;
+  --badge-sold-bg: #b91c1c;
+  --badge-sold-fg: #ffffff;
   --badge-free-bg: #dcfce7;
   --badge-free-fg: #166534;
   --badge-pending-bg: #fef3c7;
@@ -34,8 +34,6 @@
     --accent-fg: #0b1120;
     --badge-bg: #1e293b;
     --badge-fg: #bfdbfe;
-    --badge-sold-bg: #27272a;
-    --badge-sold-fg: #a1a1aa;
     --badge-free-bg: #14532d;
     --badge-free-fg: #bbf7d0;
     --badge-pending-bg: #451a03;
@@ -254,6 +252,8 @@ img {
 .badge-sold {
   background: var(--badge-sold-bg);
   color: var(--badge-sold-fg);
+  border-radius: 0.2rem;
+  font-weight: 700;
 }
 
 .badge-pending {

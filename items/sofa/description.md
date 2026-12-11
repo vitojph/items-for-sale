@@ -1,4 +1,5 @@
 ---
+status: sold
 photos:
   - PXL_20261209_185635806.PORTRAIT.jpg
   - PXL_20261207_151005465.MP.jpg

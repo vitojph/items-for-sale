@@ -26,7 +26,7 @@ Other items we're selling in Facebook Market can be found here: <https://docs.go
    Adjustable standing desk in good condition.
    ```
 
-   Supported statuses: `available` (default), `pending`, `free`, and `sold` (shows a muted Sold badge on the card). Use `photos` to specify an explicit gallery/lightbox photo order (any unlisted photos in the folder are appended after them). If `cover` is omitted, the build uses the first photo in `photos` or picks the first full-room photo skipping `detail*` close-ups.
+   Supported statuses: `available` (default), `pending`, `free`, and `sold` (shows a red Sold stamp on the card). Use `photos` to specify an explicit gallery/lightbox photo order (any unlisted photos in the folder are appended after them). If `cover` is omitted, the build uses the first photo in `photos` or picks the first full-room photo skipping `detail*` close-ups.
 3. Site title, intro text, optional pickup note, contact settings, and the Google Sheet link live in `site.json`.
 4. Preview or test locally with Node 20+:
 
