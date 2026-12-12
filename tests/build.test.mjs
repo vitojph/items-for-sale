@@ -322,9 +322,7 @@ test("buildSite includes the desk and gaming chair alongside existing listings, 
     );
 
     // Intent: keep both intro sentences in one paragraph with no line breaks and show Victor's phone contact below it without enabling site-wide contact.
-    const expectedIntro =
-      "We're moving and we're giving away some of our stuff. Items will be available end of December in the Monroe Center area (Hoboken, NJ).",
-      ";
+    const expectedIntro = "We're moving and we're giving away some of our stuff. Items will be available end of December in the Monroe Center area (Hoboken, NJ).";
     const expectedContactNote = "Reach out to Victor (650-239-6772).";
     const html = await fs.readFile(path.join(tempDist, "index.html"), "utf8");
     assert.ok(html.includes("./styles.css"), "Expected relative stylesheet URL");
