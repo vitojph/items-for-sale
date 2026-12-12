@@ -321,16 +321,27 @@ test("buildSite includes the desk and gaming chair alongside existing listings, 
       `Expected combined WebP size under 3 MB, got ${(totalWebpBytes / (1024 * 1024)).toFixed(2)} MB`
     );
 
-    // Intent: site.json intro copy reflects moving giveaway and end-of-December availability.
+    // Intent: keep both intro sentences in one paragraph with no line breaks and show Victor's phone contact below it without enabling site-wide contact.
     const expectedIntro =
       "We're moving and we're giving away some of our stuff. Items will be available end of December.";
+    const expectedContactNote = "Reach out to Victor (650-239-6772).";
     const html = await fs.readFile(path.join(tempDist, "index.html"), "utf8");
     assert.ok(html.includes("./styles.css"), "Expected relative stylesheet URL");
     assert.ok(html.includes("./app.js"), "Expected relative script URL");
     assert.ok(html.includes(EXPECTED_SHEET_URL), "Expected Google Sheet link in dist/index.html");
     assert.ok(
-      html.includes("We&#39;re moving and we&#39;re giving away some of our stuff. Items will be available end of December."),
-      "Expected updated intro copy in dist/index.html"
+      html.includes(
+        '<p class="site-intro">We&#39;re moving and we&#39;re giving away some of our stuff. Items will be available end of December.</p>'
+      ),
+      "Expected single-paragraph intro copy without line breaks in dist/index.html"
+    );
+    assert.ok(
+      html.includes('<p class="pickup-note">Reach out to Victor (650-239-6772).</p>'),
+      "Expected phone contact note below intro in dist/index.html"
+    );
+    assert.ok(
+      html.indexOf('class="site-intro"') < html.indexOf('class="pickup-note"'),
+      "Expected phone contact note to appear after intro paragraph"
     );
     assert.ok(html.includes('id="card-desk"'), "Expected Desk card in dist/index.html");
     assert.ok(
@@ -345,6 +356,8 @@ test("buildSite includes the desk and gaming chair alongside existing listings, 
       await fs.readFile(path.join(tempDist, "data", "catalog.json"), "utf8")
     );
     assert.equal(catalogJson.site.intro, expectedIntro);
+    assert.equal(catalogJson.site.pickupNote, expectedContactNote);
+    assert.deepEqual(catalogJson.site.contact, { mode: "no-public-contact" });
     assert.equal(catalogJson.items.length, expectedListings.length);
     for (const item of catalogJson.items) {
       assert.equal("photoOrder" in item, false);
