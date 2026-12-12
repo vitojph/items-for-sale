@@ -323,7 +323,8 @@ test("buildSite includes the desk and gaming chair alongside existing listings, 
 
     // Intent: keep both intro sentences in one paragraph with no line breaks and show Victor's phone contact below it without enabling site-wide contact.
     const expectedIntro =
-      "We're moving and we're giving away some of our stuff. Items will be available end of December.";
+      "We're moving and we're giving away some of our stuff. Items will be available end of December in the Monroe Center area (Hoboken, NJ).",
+      ";
     const expectedContactNote = "Reach out to Victor (650-239-6772).";
     const html = await fs.readFile(path.join(tempDist, "index.html"), "utf8");
     assert.ok(html.includes("./styles.css"), "Expected relative stylesheet URL");
@@ -331,7 +332,7 @@ test("buildSite includes the desk and gaming chair alongside existing listings, 
     assert.ok(html.includes(EXPECTED_SHEET_URL), "Expected Google Sheet link in dist/index.html");
     assert.ok(
       html.includes(
-        '<p class="site-intro">We&#39;re moving and we&#39;re giving away some of our stuff. Items will be available end of December.</p>'
+        '<p class="site-intro">We&#39;re moving and we&#39;re giving away some of our stuff. Items will be available end of December in the Monroe Center area (Hoboken, NJ).</p>'
       ),
       "Expected single-paragraph intro copy without line breaks in dist/index.html"
     );
